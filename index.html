@@ -6,6 +6,7 @@
 <title>مراقبهٔ ماه رجب</title>
 <meta name="description" content="جدول مراقبه، اذکار و دعاهای ماه رجب با شمارنده و ثبت پیشرفت روزانه">
 <meta name="theme-color" content="#0f5c4d">
+<meta name="author" content="حسین شیبه">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -26,10 +27,14 @@
 <main id="view"></main>
 
 <nav class="tabs" id="tabs" aria-label="بخش‌ها">
-  <button data-tab="today" class="on"><i>◐</i><span>امروز</span></button>
-  <button data-tab="grid"><i>▦</i><span>جدول</span></button>
-  <button data-tab="texts"><i>❖</i><span>متن‌ها</span></button>
-  <button data-tab="settings"><i>⚙</i><span>تنظیمات</span></button>
+  <button data-tab="today" class="on">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/></svg><span>امروز</span></button>
+  <button data-tab="grid">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M3.5 9.5h17M3.5 15h17M9.5 3.5v17M15 3.5v17"/></svg><span>جدول</span></button>
+  <button data-tab="texts">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5C4.7 20 4 19.3 4 18.5v-13ZM20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5c.8 0 1.5-.7 1.5-1.5v-13Z"/></svg><span>متن‌ها</span></button>
+  <button data-tab="settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg><span>تنظیمات</span></button>
 </nav>
 
 <div class="sheet-wrap" id="sheetWrap" hidden>

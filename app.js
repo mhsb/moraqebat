@@ -3,73 +3,134 @@
   const $ = (s, r = document) => r.querySelector(s);
   const FA = '۰۱۲۳۴۵۶۷۸۹';
   const fa = n => String(n).replace(/\d/g, d => FA[d]);
-  const WD = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'];
-  const STORE = 'rajab-murageba-v1';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const pad = n => String(n).padStart(2, '0');
   const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  /* ---------- تاریخ ---------- */
+  /* ====================== تقویم شمسی (الگوریتم jalaali) ====================== */
+  const div = (a, b) => ~~(a / b);
+  const mod = (a, b) => a - ~~(a / b) * b;
+  const BREAKS = [-61, 9, 38, 199, 426, 686, 756, 818, 1111, 1181, 1210, 1635, 2060, 2097, 2192, 2262, 2324, 2394, 2456, 3178];
+  function jalCal(jy) {
+    const bl = BREAKS.length; const gy = jy + 621;
+    let leapJ = -14, jp = BREAKS[0], jm, jump = 0, n, i;
+    for (i = 1; i < bl; i++) {
+      jm = BREAKS[i]; jump = jm - jp;
+      if (jy < jm) break;
+      leapJ += div(jump, 33) * 8 + div(mod(jump, 33), 4); jp = jm;
+    }
+    n = jy - jp;
+    leapJ += div(n, 33) * 8 + div(mod(n, 33) + 3, 4);
+    if (mod(jump, 33) === 4 && jump - n === 4) leapJ += 1;
+    const leapG = div(gy, 4) - div((div(gy, 100) + 1) * 3, 4) - 150;
+    const march = 20 + leapJ - leapG;
+    if (jump - n < 6) n = n - jump + div(jump + 4, 33) * 33;
+    let leap = mod(mod(n + 1, 33) - 1, 4);
+    if (leap === -1) leap = 4;
+    return { leap, gy, march };
+  }
+  function g2d(gy, gm, gd) {
+    let d = div((gy + div(gm - 8, 6) + 100100) * 1461, 4) + div(153 * mod(gm + 9, 12) + 2, 5) + gd - 34840408;
+    return d - div(div(gy + 100100 + div(gm - 8, 6), 100) * 3, 4) + 752;
+  }
+  function d2g(jdn) {
+    let j = 4 * jdn + 139361631;
+    j += div(div(4 * jdn + 183187720, 146097) * 3, 4) * 4 - 3908;
+    const i = div(mod(j, 1461), 4) * 5 + 308;
+    const gd = div(mod(i, 153), 5) + 1, gm = mod(div(i, 153), 12) + 1;
+    return { gy: div(j, 1461) - 100100 + div(8 - gm, 6), gm, gd };
+  }
+  function j2d(jy, jm, jd) {
+    const r = jalCal(jy);
+    return g2d(r.gy, 3, r.march) + (jm - 1) * 31 - div(jm, 7) * (jm - 7) + jd - 1;
+  }
+  function d2j(jdn) {
+    const gy = d2g(jdn).gy; let jy = gy - 621;
+    const r = jalCal(jy), jdn1f = g2d(gy, 3, r.march);
+    let k = jdn - jdn1f, jm, jd;
+    if (k >= 0) {
+      if (k <= 185) { return { jy, jm: 1 + div(k, 31), jd: mod(k, 31) + 1 }; }
+      k -= 186;
+    } else { jy -= 1; k += 179; if (r.leap === 1) k += 1; }
+    jm = 7 + div(k, 30); jd = mod(k, 30) + 1;
+    return { jy, jm, jd };
+  }
+  const toJ = date => { const r = d2j(g2d(date.getFullYear(), date.getMonth() + 1, date.getDate())); return { y: r.jy, m: r.jm, d: r.jd }; };
+  const fromJ = (y, m, d) => { const g = d2g(j2d(y, m, d)); return new Date(g.gy, g.gm - 1, g.gd); };
+  const jLeap = y => jalCal(y).leap === 0;
+  const jMonthLen = (y, m) => m <= 6 ? 31 : (m <= 11 ? 30 : (jLeap(y) ? 30 : 29));
+
+  const JM = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+  const HM = ['محرم', 'صفر', 'ربیع‌الاول', 'ربیع‌الثانی', 'جمادی‌الاول', 'جمادی‌الثانی', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذی‌القعده', 'ذی‌الحجه'];
+  const WD = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه']; // به‌ترتیب getDay()
+  const WD_SAT = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+  const jtext = (date, withYear) => { const j = toJ(date); return `${fa(j.d)} ${JM[j.m - 1]}${withYear ? ' ' + fa(j.y) : ''}`; };
+
   function hijri(date) {
     try {
       const f = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' });
-      const o = {};
-      f.formatToParts(date).forEach(p => { o[p.type] = p.value; });
+      const o = {}; f.formatToParts(date).forEach(p => { o[p.type] = p.value; });
       const r = { d: +o.day, m: +o.month, y: parseInt(o.year, 10) };
       return (r.d && r.m) ? r : null;
     } catch (e) { return null; }
   }
-  function pfmt(date, opts) {
-    try { return new Intl.DateTimeFormat('fa-IR-u-ca-persian', opts).format(date); } catch (e) { return ''; }
-  }
   function autoStart() {
     const today = sod(new Date());
     for (let off = -29; off <= 380; off++) {
-      const dt = addDays(today, off);
-      const h = hijri(dt);
+      const dt = addDays(today, off); const h = hijri(dt);
       if (!h) break;
       if (h.m === 7 && h.d === 1) return iso(dt);
     }
     return iso(today);
   }
 
-  /* ---------- وضعیت ---------- */
-  function defaults() { return { start: autoStart(), variant: '1000', v: {}, c: {}, fs: 1.55, archive: {} }; }
+  /* ====================== وضعیت ====================== */
+  const FONTS = {
+    quran: { name: 'امیری قرآن', css: '"Amiri Quran","Amiri","Scheherazade New",serif', scale: 1 },
+    amiri: { name: 'امیری', css: '"Amiri","Scheherazade New",serif', scale: 1 },
+    shahrzad: { name: 'شهرزاد', css: '"Scheherazade New","Amiri",serif', scale: 0.86 }
+  };
+  const STORE = 'rajab-murageba-v1';
+  function defaults() { return { start: autoStart(), manual: false, variant: '1000', v: {}, c: {}, fs: 1.5, font: 'quran', theme: 'auto', archive: {} }; }
   function load() {
     let s = defaults();
     try { const j = JSON.parse(localStorage.getItem(STORE)); if (j && typeof j === 'object') s = Object.assign(s, j); } catch (e) { /* ignore */ }
+    if (!FONTS[s.font]) s.font = 'quran';
     return s;
   }
   let S = load();
   function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* ignore */ } }
+  let tab = 'today', sel = 1;
+  const todayNum = () => Math.round((sod(new Date()) - parse(S.start)) / 864e5) + 1;
 
-  let tab = 'today';
-  let sel = 1;
-
-  function todayNum() { return Math.round((sod(new Date()) - parse(S.start)) / 864e5) + 1; }
-
-  // اگر ماه رجب مدت‌ها گذشته، به دورهٔ جدید برو و پیشرفت قبلی را بایگانی کن
   (function rollover() {
-    if (todayNum() > 75) {
+    if (todayNum() > (S.manual ? 330 : 75)) {
       const ns = autoStart();
       if (ns !== S.start) {
         S.archive = S.archive || {};
         S.archive[S.start] = { v: S.v, c: S.c, variant: S.variant };
-        S.start = ns; S.v = {}; S.c = {};
-        save();
+        S.start = ns; S.manual = false; S.v = {}; S.c = {}; save();
       }
     }
-    const t = todayNum();
-    sel = (t >= 1 && t <= 30) ? t : 1;
+    const t = todayNum(); sel = (t >= 1 && t <= 30) ? t : 1;
   })();
 
-  /* ---------- منطق روز ---------- */
+  function applyLook() {
+    const r = document.documentElement;
+    r.style.setProperty('--ar-size', S.fs + 'rem');
+    r.style.setProperty('--ar-font', FONTS[S.font].css);
+    r.style.setProperty('--ar-scale', FONTS[S.font].scale);
+    if (S.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', S.theme);
+    const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    const m = $('meta[name="theme-color"]'); if (m) m.content = dark ? '#0b3a31' : '#0f5c4d';
+  }
+
+  /* ====================== منطق روز و پیشرفت ====================== */
   function info(d) {
-    const date = addDays(parse(S.start), d - 1);
-    const wd = date.getDay();
+    const date = addDays(parse(S.start), d - 1); const wd = date.getDay();
     return { date, wd, fri: wd === 5, last: d === 30, thu: wd === 4, sat: wd === 6 };
   }
   function target(it, d) {
@@ -86,104 +147,150 @@
   const sessions = it => it.sessions || 1;
   const key = (d, id) => d + ':' + id;
   const val = (d, id) => S.v[key(d, id)] || 0;
-  function setVal(d, id, n) {
-    const k = key(d, id);
-    if (n > 0) S.v[k] = n; else delete S.v[k];
-    delete S.c[k];
-    save();
-  }
-  const isDone = (d, it) => val(d, it.id) >= sessions(it);
+  const cur = (d, id) => S.c[key(d, id)] || 0;
+  function setVal(d, id, n) { const k = key(d, id); if (n > 0) S.v[k] = n; else delete S.v[k]; delete S.c[k]; save(); }
   const OPTIONAL = { roze: 1, sadaqa: 1, jomeh: 1 };
-  function dayItems(d) {
-    const list = ITEMS.slice();
-    if (info(d).fri) list.push({ id: 'jomeh', n: 15, title: 'نماز جمعهٔ ماه رجب', kind: 'check', sub: '۴ رکعت بین نماز ظهر و عصر', text: 'sadaqa' });
-    return list;
+  const JOMEH = { id: 'jomeh', n: 15, title: 'نماز جمعهٔ ماه رجب', kind: 'check', sub: '۴ رکعت بین نماز ظهر و عصر', text: 'sadaqa' };
+  function dayItems(d) { const l = ITEMS.slice(); if (info(d).fri) l.push(JOMEH); return l; }
+  const required = d => dayItems(d).filter(i => !OPTIONAL[i.id]);
+
+  /* کسر پیشرفت هر عمل (۰ تا ۱)؛ شمارنده‌ها به‌صورت پیوسته لحاظ می‌شوند */
+  function itemFrac(d, it) {
+    const ses = sessions(it), v = val(d, it.id);
+    if (v >= ses) return 1;
+    if (it.kind !== 'count') return 0;
+    const tg = target(it, d);
+    return Math.min(1, (v + Math.min(cur(d, it.id), tg) / tg) / ses);
   }
-  function dayProgress(d) {
-    const req = dayItems(d).filter(i => !OPTIONAL[i.id]);
-    const done = req.filter(i => isDone(d, i)).length;
-    return { done, total: req.length };
-  }
-  function overall() {
-    let done = 0, total = 0;
-    for (let d = 1; d <= 30; d++) { const p = dayProgress(d); done += p.done; total += p.total; }
-    return Math.round(done / total * 100);
-  }
+  const dayFrac = d => { const r = required(d); return r.reduce((a, it) => a + itemFrac(d, it), 0) / r.length; };
+  function overall() { let s = 0; for (let d = 1; d <= 30; d++) s += dayFrac(d); return s / 30; }
+  const pct = f => Math.round(f * 100);
+
   function subText(it, d) {
     const inf = info(d);
     if (it.kind === 'count') {
-      const tg = target(it, d);
-      const ses = sessions(it);
-      if (ses > 1) return `${fa(ses)} نوبت (${it.sessionNames.join(' و ')}) × ${fa(tg)} مرتبه`;
-      return `${fa(tg)} مرتبه`;
+      const tg = target(it, d), ses = sessions(it);
+      return ses > 1 ? `${fa(ses)} نوبت (${it.sessionNames.join(' و ')}) × ${fa(tg)} مرتبه` : `${fa(tg)} مرتبه`;
     }
-    if (it.id === 'roze') return (inf.thu || inf.fri || inf.sat) ? '★ پنجشنبه، جمعه و شنبه متصل = ۹۰۰ سال عبادت' : 'اختیاری (در صورت میسر بودن)';
+    if (it.id === 'roze') return (inf.thu || inf.fri || inf.sat) ? '★ پنجشنبه، جمعه و شنبهٔ متصل = ۹۰۰ سال عبادت' : 'اختیاری، در صورت میسر بودن';
     if (it.id === 'sadaqa') return 'اختیاری · ثواب بسیار';
     return it.sub || '';
   }
+  function partialText(it, d) {
+    if (it.kind !== 'count') return '';
+    const ses = sessions(it), v = val(d, it.id), c = cur(d, it.id), tg = target(it, d);
+    if (v >= ses) return '';
+    if (c > 0) return `${ses > 1 ? 'نوبت ' + it.sessionNames[v] + ': ' : ''}${fa(c)} از ${fa(tg)}`;
+    if (v > 0) return `نوبت ${it.sessionNames[0]} انجام شد`;
+    return '';
+  }
 
-  /* ---------- نمای اصلی ---------- */
+  /* ====================== اجزای مشترک ====================== */
+  function ringHtml(it, d, cls) {
+    const f = itemFrac(d, it), done = f >= 1, p = pct(f);
+    let inner = '';
+    if (done) inner = '<span class="tick">✓</span>';
+    else if (f > 0) inner = `<span class="rv">${fa(p)}٪</span>`;
+    else if (it.kind === 'count') inner = `<span class="rv mute">${fa(target(it, d))}</span>`;
+    return `<span class="ring ${cls || ''}${done ? ' full' : ''}" style="--p:${p}">${inner}</span>`;
+  }
+
+  /* ====================== نمای اصلی ====================== */
   const view = $('#view');
   function render() {
+    applyLook();
+    const o = overall();
     $('#yearLabel').textContent = (() => { const h = hijri(parse(S.start)); return h ? `رجب ${fa(h.y)} هجری قمری` : 'رجب'; })();
-    $('#topProg').textContent = `پیشرفت ماه: ${fa(overall())}٪`;
-    document.documentElement.style.setProperty('--ar-size', S.fs + 'rem');
-    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    $('#topProg').innerHTML = `<span class="ring" style="--p:${pct(o)}"><span class="rv">${fa(pct(o))}</span></span><span class="lbl">پیشرفت ماه</span>`;
+    document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'); });
     if (tab === 'today') renderToday();
     else if (tab === 'grid') renderGrid();
     else if (tab === 'texts') renderTexts();
     else renderSettings();
   }
 
+  const GROUPS = [
+    { title: 'ذکرها و استغفار', ids: ['tawhid', 'tahlil1', 'ist1', 'ist2', 'ist3', 'tahlil2'] },
+    { title: 'نماز و دعاها', ids: ['namaz', 'arjuh', 'tawqi', 'yamlik', 'khaba', 'manan'] },
+    { title: 'اختیاری', ids: ['roze', 'sadaqa', 'jomeh'] }
+  ];
+
+  function itemRow(it, d) {
+    const done = itemFrac(d, it) >= 1;
+    const star = (it.id === 'roze' && (info(d).thu || info(d).fri || info(d).sat)) ? ' <span class="star">★</span>' : '';
+    const part = partialText(it, d);
+    return `<div class="item${done ? ' done' : ''}" data-id="${it.id}">
+      <button class="ringbtn" data-act="tog" aria-label="${done ? 'برداشتن علامت' : 'ثبت انجام'}: ${esc(it.title)}">${ringHtml(it, d, 'lg')}</button>
+      <button class="main" data-act="txt"><span class="t">${esc(it.title)}${star}</span><span class="s">${esc(subText(it, d))}</span>${part ? `<span class="p">${esc(part)}</span>` : ''}</button>
+      ${it.kind === 'count' && !done ? '<button class="pill" data-act="cnt">شمارش</button>' : ''}
+    </div>`;
+  }
+
   function renderToday() {
     const d = sel, inf = info(d), t = todayNum();
-    const p = dayProgress(d);
-    const pct = Math.round(p.done / p.total * 100);
+    const f = dayFrac(d), p = pct(f);
+    const req = required(d);
+    const nDone = req.filter(i => itemFrac(d, i) >= 1).length;
+    const nPart = req.filter(i => { const x = itemFrac(d, i); return x > 0 && x < 1; }).length;
+
     let strip = '';
     for (let i = 1; i <= 30; i++) {
-      const pr = dayProgress(i);
-      strip += `<button class="chip${i === d ? ' on' : ''}${pr.done === pr.total ? ' done' : ''}${i === t ? ' today' : ''}" data-day="${i}">${fa(i)}</button>`;
+      const df = dayFrac(i);
+      strip += `<button class="chip${i === d ? ' on' : ''}${i === t ? ' today' : ''}${df >= 1 ? ' full' : ''}" data-day="${i}" style="--p:${pct(df)}" aria-label="روز ${fa(i)} رجب، ${fa(pct(df))} درصد"${i === d ? ' aria-current="true"' : ''}><span>${fa(i)}</span></button>`;
     }
-    const pd = pfmt(inf.date, { day: 'numeric', month: 'long' });
-    const items = dayItems(d).map(it => {
-      const v = val(d, it.id), ses = sessions(it), done = v >= ses;
-      const cls = done ? 'full' : (v > 0 ? 'half' : '');
-      const ck = done ? '<span class="tick">✓</span>' : (ses > 1 ? `<span>${fa(v)}/${fa(ses)}</span>` : '');
-      const star = (it.id === 'roze' && (inf.thu || inf.fri || inf.sat)) ? '<span class="star">★</span>' : '';
-      const cnt = it.kind === 'count' ? '<button class="mini" data-act="cnt">شمارش</button>' : '';
-      return `<div class="item${done ? ' done' : ''}" data-id="${it.id}">
-        <button class="ck ${cls}" data-act="tog" aria-label="ثبت ${esc(it.title)}">${ck}</button>
-        <button class="main" data-act="txt"><div class="t"><span class="n">${fa(it.n)}</span>${esc(it.title)} ${star}</div><div class="s">${esc(subText(it, d))}</div></button>
-        ${cnt}</div>`;
-    }).join('');
+
+    let banner = '';
+    if (t < 1) banner = `<div class="note">${fa(1 - t)} روز تا اول رجب مانده است. می‌توانید از حالا با متن‌ها آشنا شوید.</div>`;
+    else if (t > 30) banner = `<div class="note">ماه رجب به پایان رسید. اگر تاریخ شروع درست نیست، در «تنظیمات» اصلاح کنید.</div>`;
+
+    let lists = '';
+    GROUPS.forEach(g => {
+      const its = g.ids.map(id => dayItems(d).find(x => x.id === id)).filter(Boolean);
+      if (!its.length) return;
+      const gd = its.filter(i => itemFrac(d, i) >= 1).length;
+      lists += `<h2 class="gh"><span>${g.title}</span><small>${fa(gd)} از ${fa(its.length)}</small></h2><div class="list">${its.map(i => itemRow(i, d)).join('')}</div>`;
+    });
+
     const ev = EVENTS[d] ? `<div class="event">◆ ${esc(EVENTS[d])}</div>` : '';
-    const rel = d === t ? '<span class="badge">امروز</span>' : (inf.fri ? '<span class="badge gold">جمعه</span>' : '');
-    const notNow = (t < 1 || t > 30) ? `<div class="dmeta" style="margin-top:6px">امروز خارج از ماه رجبِ تنظیم‌شده است؛ در تنظیمات تاریخ شروع را بررسی کنید.</div>` : '';
+    const goT = (t >= 1 && t <= 30 && d !== t) ? `<button class="pill gold" data-day="${t}">برو به امروز</button>` : '';
+    const badge = d === t ? '<span class="badge">امروز</span>' : (inf.fri ? '<span class="badge gold">جمعه</span>' : '');
+    const status = p >= 100 ? 'همهٔ اعمال امروز انجام شد. قبول باشد 🤲' : `${fa(nDone)} کامل${nPart ? ` · ${fa(nPart)} در حال انجام` : ''} · ${fa(req.length - nDone - nPart)} مانده`;
+
     view.innerHTML = `
-      <div class="strip" id="strip">${strip}</div>
-      <div class="card hero">
-        <div class="row">
-          <div><div class="dname">${WD[inf.wd]} ${rel}</div><div class="dmeta">${fa(pd)}</div></div>
-          <div style="text-align:end"><div class="dnum">${fa(d)}</div><div class="dmeta">رجب</div></div>
+      ${banner}
+      <div class="strip" id="strip" role="group" aria-label="روزهای ماه">${strip}</div>
+      <section class="card hero" aria-label="خلاصهٔ روز">
+        <div class="hero-nav">
+          <button class="nav" data-nav="-1" aria-label="روز قبل" ${d <= 1 ? 'disabled' : ''}>›</button>
+          <div class="hero-day"><b>${fa(d)} رجب</b> ${badge}</div>
+          <button class="nav" data-nav="1" aria-label="روز بعد" ${d >= 30 ? 'disabled' : ''}>‹</button>
         </div>
-        ${ev}${notNow}
-        <div class="bar"><b style="width:${pct}%"></b></div>
-        <div class="dmeta" style="margin-top:4px">${fa(p.done)} از ${fa(p.total)} عمل لازم انجام شد (روزه و صدقه اختیاری‌اند)</div>
-      </div>
-      <div class="list">${items}</div>
-      <p class="hadith">${esc(HADITH.text)}<small>${esc(HADITH.src)}</small></p>`;
+        <div class="hero-body">
+          <span class="ring xl" style="--p:${p}"><span class="rv"><b>${fa(p)}</b><i>٪</i></span></span>
+          <div class="hero-info">
+            <div class="dname">${WD[inf.wd]}</div>
+            <div class="dmeta">${jtext(inf.date, true)}</div>
+            ${ev}
+            <div class="hstat">${status}</div>
+          </div>
+        </div>
+        ${goT ? `<div class="hero-foot">${goT}</div>` : ''}
+      </section>
+      ${lists}
+      <button class="linkcard" data-act="daily"><b>اعمال هر روز، صبح و شام</b><span>حمد، آیةالکرسی، کافرون، توحید، فلق و ناس، تسبیحات و استغفار ←</span></button>
+      <p class="hadith">${esc(HADITH.text)}<small>${esc(HADITH.src)}</small></p>
+      <p class="fine">روزه و صدقه اختیاری‌اند و در درصد پیشرفت حساب نمی‌شوند.</p>`;
     const on = $('#strip .on');
-    if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+    if (on) { const y = window.scrollY; on.scrollIntoView({ inline: 'center', block: 'nearest' }); window.scrollTo(0, y); }
   }
 
   /* ---------- جدول ---------- */
-  function cellHtml(d, it, inf) {
-    const v = val(d, it.id), ses = sessions(it), done = v >= ses;
-    const cls = 'cell' + (done ? ' full' : (v > 0 ? ' half' : ''));
-    let label = '';
-    if (done) label = '✓';
-    else if (it.kind === 'count') label = fa(target(it, d));
-    return `<button class="${cls}" data-d="${d}" data-id="${it.id}" aria-label="${esc(it.title)} روز ${d}"><span>${label}</span></button>`;
+  function cellHtml(d, it) {
+    const done = itemFrac(d, it) >= 1;
+    const p = pct(itemFrac(d, it));
+    let label = done ? '✓' : (it.kind === 'count' ? fa(target(it, d)) : '');
+    if (!done && p > 0) label = fa(p);
+    return `<button class="cell ring${done ? ' full' : ''}${!done && p > 0 ? ' part' : ''}" style="--p:${p}" data-d="${d}" data-id="${it.id}" aria-label="${esc(it.title)}، روز ${fa(d)}"><span>${label}</span></button>`;
   }
   function renderGrid() {
     const t = todayNum();
@@ -192,163 +299,226 @@
     let rows = '';
     for (let d = 1; d <= 30; d++) {
       const inf = info(d);
-      let tds = `<td class="sticky c1"><button class="mini" data-goday="${d}">${fa(d)}${EVENTS[d] ? ' ◆' : ''}</button></td><td class="sticky c2">${WD[inf.wd]}</td>`;
+      let tds = `<td class="sticky c1"><button class="dn" data-goday="${d}" aria-label="روز ${fa(d)}">${fa(d)}</button></td><td class="sticky c2">${WD[inf.wd]}${EVENTS[d] ? ' <i class="ev" title="' + esc(EVENTS[d]) + '">◆</i>' : ''}</td>`;
       ITEMS.forEach(it => {
         if (it.id === 'sadaqa' && inf.fri) {
-          const j = { id: 'jomeh', title: 'نماز جمعه', kind: 'check' };
-          tds += `<td class="cw"><div class="dual">${cellHtml(d, it, inf)}${cellHtml(d, j, inf)}</div></td>`;
+          tds += `<td class="cw"><div class="dual">${cellHtml(d, it)}${cellHtml(d, JOMEH)}</div></td>`;
         } else {
           const star = (it.id === 'roze' && (inf.thu || inf.fri || inf.sat)) ? '<i class="stard">★</i>' : '';
-          tds += `<td class="cw">${star}${cellHtml(d, it, inf)}</td>`;
+          tds += `<td class="cw">${star}${cellHtml(d, it)}</td>`;
         }
       });
-      rows += `<tr class="${d === t ? 'today' : ''}${inf.fri ? ' fri' : ''}${(inf.wd === 5 || d === 30) ? ' sep' : ''}">${tds}</tr>`;
+      rows += `<tr class="${d === t ? 'today' : ''}${inf.fri ? ' fri' : ''}${(inf.fri || d === 30) ? ' sep' : ''}">${tds}</tr>`;
     }
     view.innerHTML = `
-      <div class="gridwrap"><table class="g"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="legend">روی هر دایره بزنید تا ثبت شود. در «استغفار ۱» یک بار = نوبت صبح (نیمه‌پر)، دو بار = شب (پر). ★ روزهٔ پنجشنبه، جمعه و شنبه. در روز جمعه، ستون آخر دو دایره دارد: صدقه و نماز جمعه. عدد روی دایره، تعداد ذکر همان روز است.</p>`;
+      <div class="gridwrap" tabindex="0" aria-label="جدول مراقبه"><table class="g"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="legend">با یک ضربه روی هر دایره آن عمل ثبت می‌شود (برای «استغفار ۱» دو ضربه: صبح و شب). عدد وسط دایره، تعداد ذکر آن روز یا درصد پیشرفت است. ★ روزهٔ پنجشنبه و جمعه و شنبه. در جمعه‌ها ستون آخر دو دایره دارد: صدقه و نماز جمعه. برای شمارش، روی شمارهٔ روز بزنید.</p>`;
     const row = $('tr.today');
-    if (row) { const w = $('.gridwrap'); w.scrollTop = Math.max(0, row.offsetTop - 160); }
+    if (row) { const w = $('.gridwrap'); w.scrollTop = Math.max(0, row.offsetTop - 170); }
   }
 
   /* ---------- متن‌ها ---------- */
   function textBlock(x) {
     let h = '';
     (x.fa || []).forEach(p => { h += `<p class="fa">${esc(p)}</p>`; });
-    (x.ar || []).forEach(p => { h += `<p class="ar" lang="ar">${esc(p)}</p>`; });
+    (x.ar || []).forEach(p => { if (p) h += `<p class="ar" lang="ar" dir="rtl">${esc(p)}</p>`; });
     (x.fa2 || []).forEach(p => { h += `<p class="fa">${esc(p)}</p>`; });
     return h;
   }
+  function dailyBlock() {
+    let h = `<p class="fa">${esc(DAILY.fa[0])}</p>`;
+    for (let i = 1; i < DAILY.ar.length; i++) h += `<p class="fa">${esc(DAILY.fa[i])}</p><p class="ar" lang="ar" dir="rtl">${esc(DAILY.ar[i])}</p>`;
+    return h;
+  }
   function renderTexts() {
-    let h = `<div class="tools card" style="padding:10px 14px;justify-content:space-between"><span>اندازهٔ متن عربی</span>
-      <span><button class="btn ghost sm" data-fs="-0.1">−</button> <button class="btn ghost sm" data-fs="0.1">+</button></span></div>`;
+    let h = `<div class="card bar-card"><span>اندازهٔ خط عربی</span><span class="stepper"><button data-fs="-0.1" aria-label="کوچک‌تر">−</button><button data-fs="0.1" aria-label="بزرگ‌تر">+</button></span></div>`;
     ITEMS.forEach(it => {
       const x = TEXTS[it.text];
-      h += `<details class="tx"><summary><span class="n item-n" style="background:var(--line);border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-size:.72rem;color:var(--mute)">${fa(it.n)}</span>${esc(x.title)}</summary><div class="body">${textBlock(x)}</div></details>`;
+      h += `<details class="tx"><summary><span class="n">${fa(it.n)}</span>${esc(x.title)}</summary><div class="body">${textBlock(x)}</div></details>`;
     });
-    let dly = `<p class="fa">${esc(DAILY.fa[0])}</p>`;
-    for (let i = 1; i < DAILY.ar.length; i++) dly += `<p class="fa">${esc(DAILY.fa[i])}</p><p class="ar" lang="ar">${esc(DAILY.ar[i])}</p>`;
-    h += `<details class="tx"><summary><span>❖</span>${esc(DAILY.title)}</summary><div class="body">${dly}</div></details>`;
-    h += `<details class="tx"><summary><span>❖</span>حدیث آغازین</summary><div class="body"><p class="fa">${esc(HADITH.text)}</p><p class="fa" style="color:var(--mute)">${esc(HADITH.src)}</p></div></details>`;
-    h += `<div class="card set"><h3>منبع</h3><div class="hint">محتوای این برنامه برگرفته از جدول «مراقبهٔ رجب‌المرجب ۱۴۴۷» رادیو مناهج است.<br>${SOURCE.links.map(esc).join(' · ')}<br>${esc(SOURCE.note)}</div></div>`;
+    h += `<details class="tx"><summary><span class="n">❖</span>${esc(DAILY.title)}</summary><div class="body">${dailyBlock()}</div></details>`;
+    h += `<details class="tx"><summary><span class="n">❖</span>حدیث آغازین</summary><div class="body"><p class="fa">${esc(HADITH.text)}</p><p class="fa mute">${esc(HADITH.src)}</p></div></details>`;
     view.innerHTML = h;
   }
 
   /* ---------- تنظیمات ---------- */
   function renderSettings() {
-    const sd = parse(S.start);
-    const hj = hijri(sd);
+    const sd = parse(S.start), h = hijri(sd);
+    let hnote = '';
+    if (h) hnote = (h.m === 7 && h.d === 1)
+      ? `این روز در تقویم ام‌القری برابر ۱ رجب ${fa(h.y)} است ✓`
+      : `در تقویم ام‌القری این روز ${fa(h.d)} ${HM[h.m - 1]} ${fa(h.y)} است. اگر مطابق رؤیت هلال در ایران است، همین را نگه دارید.`;
+    const fonts = Object.keys(FONTS).map(k => `<button class="fopt${S.font === k ? ' on' : ''}" data-font="${k}" style="--ar-font:${FONTS[k].css}" aria-pressed="${S.font === k}"><span class="fn">${FONTS[k].name}</span><span class="fs" lang="ar" dir="rtl">بِسْمِ اللهِ الرَّحْمَنِ الرَّحِيمِ</span></button>`).join('');
+    const seg = (name, opts, curV) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button data-${name}="${v}" class="${curV === v ? 'on' : ''}" aria-pressed="${curV === v}">${l}</button>`).join('')}</div>`;
     view.innerHTML = `
-      <div class="card set"><h3>روز اول رجب</h3>
-        <div class="hint">به‌صورت خودکار از تقویم هجری قمری تشخیص داده می‌شود. اگر با رؤیت هلال در ایران یک روز اختلاف دارد، با دکمه‌ها جابه‌جا کنید.</div>
-        <div class="row"><input type="date" id="startDate" value="${S.start}">
-          <button class="btn ghost sm" data-shift="-1">یک روز قبل</button>
-          <button class="btn ghost sm" data-shift="1">یک روز بعد</button>
-          <button class="btn ghost sm" data-auto="1">تشخیص خودکار</button></div>
-        <div class="hint">شروع: ${WD[sd.getDay()]} ${fa(pfmt(sd, { day: 'numeric', month: 'long', year: 'numeric' }))}${hj ? '' : ' — تقویم قمری در این مرورگر در دسترس نیست؛ تاریخ را دستی وارد کنید.'}</div>
-      </div>
-      <div class="card set"><h3>روش سورهٔ توحید</h3>
-        <label><input type="radio" name="var" value="1000" ${S.variant === '1000' ? 'checked' : ''}> ۱۰۰۰ مرتبه در ماه (روزانه ۲۳، روز آخر ۲۵، جمعه‌ها ۱۰۰)</label>
-        <label><input type="radio" name="var" value="10000" ${S.variant === '10000' ? 'checked' : ''}> ۱۰٬۰۰۰ مرتبه در ماه (روزانه ۳۶۹، روز آخر ۳۷۵، جمعه‌ها ۱۰۰)</label>
-      </div>
-      <div class="card set"><h3>اندازهٔ متن عربی</h3>
-        <input type="range" id="fs" min="1.1" max="2.6" step="0.05" value="${S.fs}">
-        <p class="ar" lang="ar" style="line-height:2">بِسْمِ اللهِ الرَّحْمَنِ الرَّحِيمِ</p>
-      </div>
-      <div class="card set"><h3>پشتیبان‌گیری</h3>
-        <div class="hint">پیشرفت شما فقط روی همین دستگاه ذخیره می‌شود. برای انتقال به دستگاه دیگر، پشتیبان بگیرید.</div>
-        <div class="row"><button class="btn sm" id="exp">دریافت فایل پشتیبان</button>
-          <button class="btn ghost sm" id="imp">بازیابی از فایل</button><input type="file" id="impf" accept="application/json,.json" hidden></div>
-      </div>
-      <div class="card set"><h3>پاک‌کردن پیشرفت</h3>
-        <div class="row"><button class="btn warn sm" id="reset">پاک‌کردن همهٔ علامت‌ها</button></div></div>`;
+      <section class="card set"><h3>روز اول رجب</h3>
+        <button class="datebtn" data-act="pickdate"><span class="dl">تاریخ شمسی</span><b>${WD[sd.getDay()]} ${jtext(sd, true)}</b><span class="chev">تغییر</span></button>
+        <div class="hint">${esc(hnote)}</div>
+        <div class="row"><button class="btn ghost sm" data-shift="-1">یک روز قبل</button><button class="btn ghost sm" data-shift="1">یک روز بعد</button><button class="btn ghost sm" data-auto="1">تشخیص خودکار</button></div>
+        ${h ? '' : '<div class="hint">تقویم قمری در این مرورگر در دسترس نیست؛ تاریخ را دستی انتخاب کنید.</div>'}
+      </section>
+      <section class="card set"><h3>روش سورهٔ توحید</h3>
+        ${seg('variant', [['1000', '۱۰۰۰ مرتبه در ماه'], ['10000', '۱۰٬۰۰۰ مرتبه در ماه']], S.variant)}
+        <div class="hint">${S.variant === '10000' ? 'روزانه ۳۶۹، روز آخر ۳۷۵، جمعه‌ها ۱۰۰ مرتبه' : 'روزانه ۲۳، روز آخر ۲۵، جمعه‌ها ۱۰۰ مرتبه'}</div>
+      </section>
+      <section class="card set"><h3>ظاهر</h3>
+        <div class="lab">پوسته</div>
+        ${seg('theme', [['auto', 'خودکار'], ['light', 'روشن'], ['dark', 'تیره']], S.theme)}
+        <div class="lab">فونت متن عربی</div>
+        <div class="fonts">${fonts}</div>
+        <div class="lab">اندازهٔ خط عربی</div>
+        <input type="range" id="fs" min="1.1" max="2.6" step="0.05" value="${S.fs}" aria-label="اندازهٔ خط">
+        <p class="ar" lang="ar" dir="rtl" id="fsPrev">اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ</p>
+      </section>
+      <section class="card set"><h3>پشتیبان‌گیری</h3>
+        <div class="hint">پیشرفت شما فقط روی همین دستگاه ذخیره می‌شود. برای انتقال به دستگاه دیگر، فایل پشتیبان بگیرید.</div>
+        <div class="row"><button class="btn sm" id="exp">دریافت فایل پشتیبان</button><button class="btn ghost sm" id="imp">بازیابی از فایل</button><input type="file" id="impf" accept="application/json,.json" hidden></div>
+        <div class="row"><button class="btn warn sm" id="reset">پاک‌کردن علامت‌های این ماه</button></div>
+      </section>
+      <section class="card set about"><h3>دربارهٔ برنامه</h3>
+        <p>محتوا برگرفته از جدول «مراقبهٔ رجب‌المرجب ۱۴۴۷» رادیو مناهج است (Manahej.ir).</p>
+        <p class="credit">سازنده: <b>حسین شیبه</b> · سایت: <a href="https://sheibah.ir" target="_blank" rel="noopener">sheibah.ir</a></p>
+        <p class="fine">فونت‌ها: امیری، شهرزاد، وزیرمتن (مجوز SIL OFL)</p>
+      </section>`;
   }
 
-  /* ---------- برگه (sheet) ---------- */
+  /* ====================== برگه‌ها (sheet) ====================== */
   const wrap = $('#sheetWrap'), sheet = $('#sheet');
-  let sheetHandler = null;
+  let sheetHandler = null, sheetOpen = false, wake = null;
   function openSheet(html, handler) {
     sheet.innerHTML = `<div class="grab"></div><button class="close" data-act="close" aria-label="بستن">✕</button>${html}`;
     sheetHandler = handler || null;
-    wrap.hidden = false;
-    sheet.scrollTop = 0;
+    wrap.hidden = false; sheet.scrollTop = 0;
+    if (!sheetOpen) { sheetOpen = true; try { history.pushState({ sheet: 1 }, ''); } catch (e) { /* ignore */ } }
   }
-  function closeSheet() { wrap.hidden = true; sheetHandler = null; render(); }
+  function hideSheet() {
+    if (!sheetOpen) return;
+    sheetOpen = false; wrap.hidden = true; sheetHandler = null;
+    if (wake) { try { wake.release(); } catch (e) { /* ignore */ } wake = null; }
+    render();
+  }
+  function closeSheet() {
+    if (!sheetOpen) return;
+    if (history.state && history.state.sheet) history.back(); else hideSheet();
+  }
+  window.addEventListener('popstate', () => { if (sheetOpen) hideSheet(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
   $('#sheetBack').addEventListener('click', closeSheet);
   sheet.addEventListener('click', e => {
-    const b = e.target.closest('[data-act]');
-    if (!b) return;
+    const b = e.target.closest('[data-act]'); if (!b) return;
     if (b.dataset.act === 'close') return closeSheet();
-    if (sheetHandler) sheetHandler(b.dataset.act, b);
+    if (sheetHandler) sheetHandler(b.dataset.act, b, e);
   });
+  sheet.addEventListener('change', e => { const b = e.target.closest('[data-act]'); if (b && sheetHandler) sheetHandler(b.dataset.act, b, e); });
 
   function openText(it, d) {
     const x = TEXTS[it.text];
     const tg = it.kind === 'count' ? `<div class="dmeta">هدف روز ${fa(d)}: ${esc(subText(it, d))}</div>` : '';
+    const done = itemFrac(d, it) >= 1;
     openSheet(`<h2>${esc(x.title)}</h2>${tg}${textBlock(x)}
       <div class="tools">${it.kind === 'count' ? '<button class="btn" data-act="cnt">شمارنده</button>' : ''}
-      <button class="btn ghost" data-act="done">${isDone(d, it) ? 'برداشتن علامت' : 'ثبت انجام'}</button></div>`,
-      (act) => {
-        if (act === 'cnt') openCounter(it, d);
-        if (act === 'done') { setVal(d, it.id, isDone(d, it) ? 0 : sessions(it)); closeSheet(); }
-      });
+      <button class="btn ghost" data-act="done">${done ? 'برداشتن علامت' : 'ثبت انجام'}</button></div>`,
+    act => {
+      if (act === 'cnt') openCounter(it, d);
+      if (act === 'done') { setVal(d, it.id, done ? 0 : sessions(it)); closeSheet(); }
+    });
   }
+  function openDaily() { openSheet(`<h2>${esc(DAILY.title)}</h2>${dailyBlock()}`); }
 
   function openCounter(it, d) {
-    const k = key(d, it.id);
+    const k = key(d, it.id), x = TEXTS[it.text];
+    const arText = (x.ar || []).filter(Boolean).map(p => `<p class="ar sm" lang="ar" dir="rtl">${esc(p)}</p>`).join('');
     const draw = () => {
-      const tg = target(it, d), ses = sessions(it), v = val(d, it.id), c = S.c[k] || 0;
+      const tg = target(it, d), ses = sessions(it), v = val(d, it.id), c = cur(d, it.id);
+      const box = sheet.querySelector('.cwrap');
       if (v >= ses) {
-        sheet.querySelector('.cwrap').innerHTML = `<h2>${esc(it.title)}</h2><p class="fa">✓ برای روز ${fa(d)} کامل شد.</p>
-          <div class="tools" style="justify-content:center"><button class="btn ghost" data-act="again">از نو</button><button class="btn" data-act="close">بستن</button></div>`;
+        box.innerHTML = `<h2>${esc(it.title)}</h2><div class="okbig">✓</div><p class="fa">برای روز ${fa(d)} کامل شد. قبول باشد.</p>
+          <div class="tools center"><button class="btn ghost" data-act="again">از نو</button><button class="btn" data-act="close">بستن</button></div>`;
         return;
       }
-      const ses_name = ses > 1 ? `نوبت ${it.sessionNames[v]} (${fa(v + 1)} از ${fa(ses)})` : '';
-      sheet.querySelector('.cwrap').innerHTML = `<h2>${esc(it.title)}</h2>
-        <div class="dmeta">روز ${fa(d)} · ${esc(ses_name)}</div>
-        <button class="cnt-big" style="--p:${Math.round(c / tg * 100)}" data-act="tap" aria-label="شمارش"><span>${fa(c)}</span><small>از ${fa(tg)}</small></button>
-        <div class="tools" style="justify-content:center"><button class="btn ghost sm" data-act="undo">−۱</button>
-        <button class="btn ghost sm" data-act="zero">صفر</button>
-        <button class="btn ghost sm" data-act="finish">تمام شد</button>
-        <button class="btn ghost sm" data-act="read">متن</button></div>`;
+      const sname = ses > 1 ? `نوبت ${it.sessionNames[v]} (${fa(v + 1)} از ${fa(ses)})` : '';
+      box.innerHTML = `<h2>${esc(it.title)}</h2>
+        <div class="dmeta">روز ${fa(d)}${sname ? ' · ' + esc(sname) : ''}</div>
+        <div class="zekr">${arText}</div>
+        <button class="cnt-big" style="--p:${Math.round(c / tg * 100)}" data-act="tap" aria-label="یک شمارش اضافه کن">${c > 0 ? `<span>${fa(c)}</span>` : '<span class="hintc">لمس کنید</span>'}<small>از ${fa(tg)}</small></button>
+        <div class="tools center"><button class="btn ghost sm" data-act="undo">یکی کمتر</button><button class="btn ghost sm" data-act="zero">صفر</button><button class="btn ghost sm" data-act="finish">همین‌قدر کافی است</button></div>`;
     };
-    openSheet('<div class="counter cwrap"></div>', (act) => {
+    openSheet('<div class="counter cwrap"></div>', act => {
       const tg = target(it, d), ses = sessions(it);
-      let c = S.c[k] || 0, v = val(d, it.id);
+      const c = cur(d, it.id), v = val(d, it.id);
       if (act === 'tap') {
-        c++;
-        if (navigator.vibrate) navigator.vibrate(c >= tg ? [30, 40, 30] : 8);
-        if (c >= tg) { S.v[k] = Math.min(ses, v + 1); delete S.c[k]; } else S.c[k] = c;
+        const n = c + 1;
+        if (n >= tg) { S.v[k] = Math.min(ses, v + 1); delete S.c[k]; if (navigator.vibrate) navigator.vibrate([30, 40, 30]); if (S.v[k] < ses) toast(`نوبت ${it.sessionNames[v]} کامل شد`); }
+        else { S.c[k] = n; if (navigator.vibrate) navigator.vibrate(8); }
         save(); draw();
-      } else if (act === 'undo') { if (c > 0) { S.c[k] = c - 1; save(); draw(); } }
+      } else if (act === 'undo') { if (c > 0) { S.c[k] = c - 1; if (S.c[k] === 0) delete S.c[k]; save(); draw(); } }
       else if (act === 'zero') { delete S.c[k]; save(); draw(); }
       else if (act === 'finish') { S.v[k] = Math.min(ses, v + 1); delete S.c[k]; save(); draw(); }
       else if (act === 'again') { setVal(d, it.id, 0); draw(); }
-      else if (act === 'read') openText(it, d);
+    });
+    draw();
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => { }); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- انتخابگر تاریخ شمسی ---------- */
+  function openDatePicker(isoStr, onPick) {
+    const selJ = toJ(parse(isoStr)), todayJ = toJ(new Date());
+    let vy = selJ.y, vm = selJ.m;
+    const draw = () => {
+      const len = jMonthLen(vy, vm);
+      const first = fromJ(vy, vm, 1);
+      const lead = (first.getDay() + 1) % 7; // شنبه = ۰
+      let cells = '';
+      for (let i = 0; i < lead; i++) cells += '<span></span>';
+      for (let dd = 1; dd <= len; dd++) {
+        const isSel = vy === selJ.y && vm === selJ.m && dd === selJ.d;
+        const isTod = vy === todayJ.y && vm === todayJ.m && dd === todayJ.d;
+        const g = fromJ(vy, vm, dd).getDay();
+        cells += `<button class="cd${isSel ? ' sel' : ''}${isTod ? ' tod' : ''}${g === 5 ? ' fri' : ''}" data-act="pick" data-d="${dd}">${fa(dd)}</button>`;
+      }
+      const ys = []; for (let y = 1400; y <= 1420; y++) ys.push(`<option value="${y}"${y === vy ? ' selected' : ''}>${fa(y)}</option>`);
+      const ms = JM.map((n, i) => `<option value="${i + 1}"${i + 1 === vm ? ' selected' : ''}>${n}</option>`).join('');
+      sheet.querySelector('.cal').innerHTML = `
+        <div class="calhead"><button class="nav" data-act="mprev" aria-label="ماه قبل">›</button>
+          <select data-act="msel" aria-label="ماه">${ms}</select><select data-act="ysel" aria-label="سال">${ys.join('')}</select>
+          <button class="nav" data-act="mnext" aria-label="ماه بعد">‹</button></div>
+        <div class="calw">${WD_SAT.map(w => `<span>${w}</span>`).join('')}</div>
+        <div class="calg">${cells}</div>
+        <div class="tools center"><button class="btn ghost sm" data-act="gotoday">برو به امروز</button></div>`;
+    };
+    openSheet(`<h2>انتخاب روز اول رجب</h2><div class="dmeta">روزی را که ۱ رجب است لمس کنید.</div><div class="cal"></div>`, (act, el) => {
+      if (act === 'mprev') { vm--; if (vm < 1) { vm = 12; vy--; } draw(); }
+      else if (act === 'mnext') { vm++; if (vm > 12) { vm = 1; vy++; } draw(); }
+      else if (act === 'msel') { vm = +el.value; draw(); }
+      else if (act === 'ysel') { vy = +el.value; draw(); }
+      else if (act === 'gotoday') { vy = todayJ.y; vm = todayJ.m; draw(); }
+      else if (act === 'pick') { onPick(iso(fromJ(vy, vm, +el.dataset.d))); closeSheet(); }
     });
     draw();
   }
 
-  /* ---------- رویدادها ---------- */
+  /* ====================== رویدادها ====================== */
   $('#tabs').addEventListener('click', e => {
-    const b = e.target.closest('button[data-tab]');
-    if (!b) return;
+    const b = e.target.closest('button[data-tab]'); if (!b) return;
     tab = b.dataset.tab; render(); window.scrollTo(0, 0);
   });
+
+  function setStart(s, manual) { if (s !== S.start) { S.start = s; } S.manual = manual; save(); const t = todayNum(); sel = (t >= 1 && t <= 30) ? t : 1; }
 
   view.addEventListener('click', e => {
     const chip = e.target.closest('[data-day]');
     if (chip) { sel = +chip.dataset.day; render(); return; }
-
+    const nav = e.target.closest('[data-nav]');
+    if (nav && !nav.disabled) { sel = Math.min(30, Math.max(1, sel + +nav.dataset.nav)); render(); return; }
     const goday = e.target.closest('[data-goday]');
     if (goday) { sel = +goday.dataset.goday; tab = 'today'; render(); window.scrollTo(0, 0); return; }
 
     const cell = e.target.closest('button.cell');
     if (cell) {
       const d = +cell.dataset.d, id = cell.dataset.id;
-      const it = id === 'jomeh' ? { id: 'jomeh', kind: 'check' } : ITEMS.find(x => x.id === id);
-      const ses = sessions(it), v = val(d, id);
-      setVal(d, id, (v + 1) % (ses + 1));
+      const it = id === 'jomeh' ? JOMEH : ITEMS.find(x => x.id === id);
+      const ses = sessions(it);
+      if (itemFrac(d, it) >= 1) setVal(d, id, 0); else setVal(d, id, Math.min(ses, val(d, id) + 1));
       const st = $('.gridwrap'), top = st ? st.scrollTop : 0, left = st ? st.scrollLeft : 0;
       render();
       const st2 = $('.gridwrap'); if (st2) { st2.scrollTop = top; st2.scrollLeft = left; }
@@ -357,58 +527,48 @@
 
     const itemEl = e.target.closest('.item');
     if (itemEl) {
-      const act = e.target.closest('[data-act]');
-      const it = dayItems(sel).find(x => x.id === itemEl.dataset.id);
-      if (!act || !it) return;
+      const act = e.target.closest('[data-act]'); if (!act) return;
+      const it = dayItems(sel).find(x => x.id === itemEl.dataset.id); if (!it) return;
       if (act.dataset.act === 'tog') {
-        const ses = sessions(it), v = val(sel, it.id);
-        setVal(sel, it.id, (v + 1) % (ses + 1));
+        if (itemFrac(sel, it) >= 1) setVal(sel, it.id, 0); else setVal(sel, it.id, Math.min(sessions(it), val(sel, it.id) + 1));
         if (navigator.vibrate) navigator.vibrate(8);
         render();
       } else if (act.dataset.act === 'txt') openText(it, sel);
       else if (act.dataset.act === 'cnt') openCounter(it, sel);
       return;
     }
+    const act = e.target.closest('[data-act]');
+    if (act && act.dataset.act === 'daily') return openDaily();
+    if (act && act.dataset.act === 'pickdate') return openDatePicker(S.start, s => { setStart(s, true); toast('تاریخ شروع ثبت شد'); });
 
     const fs = e.target.closest('[data-fs]');
-    if (fs) { S.fs = Math.min(2.6, Math.max(1.1, +(S.fs + +fs.dataset.fs).toFixed(2))); save(); document.documentElement.style.setProperty('--ar-size', S.fs + 'rem'); return; }
-
+    if (fs) { S.fs = Math.min(2.6, Math.max(1.1, +(S.fs + +fs.dataset.fs).toFixed(2))); save(); applyLook(); return; }
     const sh = e.target.closest('[data-shift]');
-    if (sh) { S.start = iso(addDays(parse(S.start), +sh.dataset.shift)); save(); render(); return; }
-    if (e.target.closest('[data-auto]')) { S.start = autoStart(); save(); toast('تاریخ شروع خودکار تنظیم شد'); render(); return; }
+    if (sh) { setStart(iso(addDays(parse(S.start), +sh.dataset.shift)), true); render(); return; }
+    if (e.target.closest('[data-auto]')) { setStart(autoStart(), false); toast('تاریخ شروع خودکار تنظیم شد'); render(); return; }
+    const vr = e.target.closest('[data-variant]'); if (vr) { S.variant = vr.dataset.variant; save(); render(); return; }
+    const th = e.target.closest('[data-theme]'); if (th) { S.theme = th.dataset.theme; save(); render(); return; }
+    const fo = e.target.closest('[data-font]'); if (fo) { S.font = fo.dataset.font; save(); render(); return; }
 
     if (e.target.id === 'exp') return exportData();
     if (e.target.id === 'imp') return $('#impf').click();
-    if (e.target.id === 'reset') {
-      if (confirm('همهٔ علامت‌ها و شمارنده‌های این ماه پاک شود؟')) { S.v = {}; S.c = {}; save(); toast('پاک شد'); render(); }
-    }
+    if (e.target.id === 'reset') { if (confirm('همهٔ علامت‌ها و شمارنده‌های این ماه پاک شود؟')) { S.v = {}; S.c = {}; save(); toast('پاک شد'); render(); } }
   });
-  view.addEventListener('change', e => {
-    if (e.target.id === 'startDate' && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) { S.start = e.target.value; save(); render(); }
-    if (e.target.name === 'var') { S.variant = e.target.value; save(); toast('ثبت شد'); }
-    if (e.target.id === 'impf' && e.target.files[0]) importData(e.target.files[0]);
-  });
-  view.addEventListener('input', e => {
-    if (e.target.id === 'fs') { S.fs = +e.target.value; save(); document.documentElement.style.setProperty('--ar-size', S.fs + 'rem'); }
-  });
+  view.addEventListener('change', e => { if (e.target.id === 'impf' && e.target.files[0]) importData(e.target.files[0]); });
+  view.addEventListener('input', e => { if (e.target.id === 'fs') { S.fs = +e.target.value; save(); applyLook(); } });
 
-  /* ---------- پشتیبان ---------- */
   function exportData() {
     const blob = new Blob([JSON.stringify({ app: 'rajab-murageba', version: 1, data: S }, null, 1)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `rajab-murageba-${S.start}.json`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `rajab-murageba-${S.start}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   function importData(file) {
     const r = new FileReader();
     r.onload = () => {
       try {
-        const j = JSON.parse(r.result);
-        const d = j && j.data;
+        const j = JSON.parse(r.result), d = j && j.data;
         if (!d || typeof d.v !== 'object' || typeof d.start !== 'string') throw new Error('bad');
-        S = Object.assign(defaults(), d);
+        S = Object.assign(defaults(), d); if (!FONTS[S.font]) S.font = 'quran';
         save(); toast('بازیابی شد'); render();
       } catch (e) { toast('فایل معتبر نیست'); }
     };
@@ -416,13 +576,11 @@
   }
 
   let tt;
-  function toast(msg) {
-    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1800);
-  }
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1900); }
+
+  /* برای تست خودکار */
+  window.__rajab = { toJ, fromJ, jMonthLen, itemFrac, dayFrac, overall };
 
   render();
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    navigator.serviceWorker.register('sw.js').catch(() => { /* ignore */ });
-  }
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { /* ignore */ });
 })();

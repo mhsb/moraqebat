@@ -1,5 +1,9 @@
-const CACHE = 'rajab-murageba-v1';
-const FILES = ['./', 'index.html', 'style.css', 'data.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'rajab-murageba-v2';
+const FILES = [
+  './', 'index.html', 'style.css', 'data.js', 'app.js', 'manifest.webmanifest',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'fonts/Vazirmatn.woff2', 'fonts/AmiriQuran.woff', 'fonts/Amiri-Regular.woff', 'fonts/ScheherazadeNew-Regular.woff'
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
