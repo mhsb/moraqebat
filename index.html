@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مراقبهٔ ماه رجب</title>
+<meta name="description" content="جدول مراقبه، اذکار و دعاهای ماه رجب با شمارنده و ثبت پیشرفت روزانه">
+<meta name="theme-color" content="#0f5c4d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-title">
+    <span class="crescent" aria-hidden="true"></span>
+    <div>
+      <h1>مراقبهٔ ماه رجب</h1>
+      <div class="sub" id="yearLabel"></div>
+    </div>
+  </div>
+  <div class="top-prog" id="topProg" aria-label="پیشرفت کل ماه"></div>
+</header>
+
+<main id="view"></main>
+
+<nav class="tabs" id="tabs" aria-label="بخش‌ها">
+  <button data-tab="today" class="on"><i>◐</i><span>امروز</span></button>
+  <button data-tab="grid"><i>▦</i><span>جدول</span></button>
+  <button data-tab="texts"><i>❖</i><span>متن‌ها</span></button>
+  <button data-tab="settings"><i>⚙</i><span>تنظیمات</span></button>
+</nav>
+
+<div class="sheet-wrap" id="sheetWrap" hidden>
+  <div class="sheet-back" id="sheetBack"></div>
+  <section class="sheet" id="sheet" role="dialog" aria-modal="true"></section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
