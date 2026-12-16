@@ -582,5 +582,14 @@
   window.__rajab = { toJ, fromJ, jMonthLen, itemFrac, dayFrac, overall };
 
   render();
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { /* ignore */ });
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    // وقتی نسخهٔ جدید سرویس‌ورکر فعال شد، صفحه یک بار خودکار تازه می‌شود
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloading) { reloading = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(r => r.update()).catch(() => { /* ignore */ });
+  }
 })();
