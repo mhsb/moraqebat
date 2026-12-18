@@ -29,7 +29,7 @@ const ITEMS = [
   { id: 'ist3', n: 5, title: 'استغفار ۳', short: 'استغفار ۳', kind: 'count', count: 34, last: 14, sessions: 1, text: 'ist3' },
   { id: 'namaz', n: 6, title: 'نماز ماه رجب', short: 'نماز ماه رجب', kind: 'check', sub: 'هر شب ۲ رکعت', text: 'namaz' },
   { id: 'tahlil2', n: 7, title: 'تهلیل ۲', short: 'تهلیل ۲', kind: 'count', count: 1000, sessions: 1, text: 'tahlil2' },
-  { id: 'arjuh', n: 8, title: 'یا من أرجوه...', short: 'یا من ارجوه...', kind: 'check', text: 'arjuh' },
+  { id: 'arjuh', n: 8, title: 'یا من أرجوه...', short: 'یا من ارجوه...', kind: 'count', count: 1, sessions: 5, sub: '۵ بار؛ بعد از هر نماز واجب', text: 'arjuh' },
   { id: 'tawqi', n: 9, title: 'توقیع شریف', short: 'توقیع شریف', kind: 'check', text: 'tawqi' },
   { id: 'yamlik', n: 10, title: 'یا من یملک...', short: 'یا من یملک...', kind: 'check', text: 'yamlik' },
   { id: 'khaba', n: 11, title: 'خاب الوافدون', short: 'خاب الوافدون', kind: 'check', text: 'khaba' },

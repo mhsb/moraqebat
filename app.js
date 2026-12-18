@@ -94,7 +94,7 @@
     shahrzad: { name: 'شهرزاد', css: '"Scheherazade New","Amiri",serif', scale: 0.86 }
   };
   const STORE = 'rajab-murageba-v1';
-  function defaults() { return { start: autoStart(), manual: false, variant: '1000', v: {}, c: {}, fs: 1.5, font: 'quran', theme: 'auto', archive: {} }; }
+  function defaults() { return { start: autoStart(), manual: false, variant: '1000', v: {}, c: {}, f: {}, fs: 1.5, font: 'quran', theme: 'auto', archive: {} }; }
   function load() {
     let s = defaults();
     try { const j = JSON.parse(localStorage.getItem(STORE)); if (j && typeof j === 'object') s = Object.assign(s, j); } catch (e) { /* ignore */ }
@@ -111,8 +111,8 @@
       const ns = autoStart();
       if (ns !== S.start) {
         S.archive = S.archive || {};
-        S.archive[S.start] = { v: S.v, c: S.c, variant: S.variant };
-        S.start = ns; S.manual = false; S.v = {}; S.c = {}; save();
+        S.archive[S.start] = { v: S.v, c: S.c, f: S.f, variant: S.variant };
+        S.start = ns; S.manual = false; S.v = {}; S.c = {}; S.f = {}; save();
       }
     }
     const t = todayNum(); sel = (t >= 1 && t <= 30) ? t : 1;
@@ -148,29 +148,77 @@
   const key = (d, id) => d + ':' + id;
   const val = (d, id) => S.v[key(d, id)] || 0;
   const cur = (d, id) => S.c[key(d, id)] || 0;
-  function setVal(d, id, n) { const k = key(d, id); if (n > 0) S.v[k] = n; else delete S.v[k]; delete S.c[k]; save(); }
   const OPTIONAL = { roze: 1, sadaqa: 1, jomeh: 1 };
   const JOMEH = { id: 'jomeh', n: 15, title: 'نماز جمعهٔ ماه رجب', kind: 'check', sub: '۴ رکعت بین نماز ظهر و عصر', text: 'sadaqa' };
   function dayItems(d) { const l = ITEMS.slice(); if (info(d).fri) l.push(JOMEH); return l; }
   const required = d => dayItems(d).filter(i => !OPTIONAL[i.id]);
 
-  /* کسر پیشرفت هر عمل (۰ تا ۱)؛ شمارنده‌ها به‌صورت پیوسته لحاظ می‌شوند */
+  /* ---- حجم کار: تعداد کلمات هر عمل × تعداد تکرار ---- */
+  const wc = s => String(s).split(/\s+/).filter(w => /[\u0621-\u064A]/.test(w)).length;
+  const WCACHE = {};
+  const arWords = id => (id in WCACHE) ? WCACHE[id] : (WCACHE[id] = (TEXTS[id].ar || []).reduce((a, p) => a + (p ? wc(p) : 0), 0));
+  // بسم‌الله (۴ کلمه) + سورهٔ توحید (۱۵ کلمه)؛ نماز: در هر رکعت حمد ۲۹ + سه بار کافرون ۲۷ + توحید ۱۵، دو رکعت
+  const WORDS_TAWHID = 19, WORDS_NAMAZ_SURAHS = 2 * (29 + 3 * 27 + 15);
+  function wordsPerRep(it) {
+    if (it.id === 'tawhid') return WORDS_TAWHID;
+    if (it.id === 'ist1') return wc(TEXTS.ist1.ar[0]);
+    return arWords(it.text);
+  }
+  const wordsExtra = it => it.id === 'ist1' ? wc(TEXTS.ist1.ar[1]) : 0; // «اللهم اغفرلی...» یک بار در هر نوبت
+  function itemWords(d, it) {
+    const ses = sessions(it);
+    if (it.kind === 'count') return ses * (wordsPerRep(it) * target(it, d) + wordsExtra(it));
+    if (it.id === 'namaz') return WORDS_NAMAZ_SURAHS + arWords('namaz');
+    return ses * arWords(it.text);
+  }
+
+  /* ---- وضعیت هر عمل: شمارش (v, c) جدا از «تیک» (f) نگه داشته می‌شود ---- */
   function itemFrac(d, it) {
+    const k = key(d, it.id);
+    if (S.f[k]) return 1;
     const ses = sessions(it), v = val(d, it.id);
     if (v >= ses) return 1;
     if (it.kind !== 'count') return 0;
     const tg = target(it, d);
     return Math.min(1, (v + Math.min(cur(d, it.id), tg) / tg) / ses);
   }
-  const dayFrac = d => { const r = required(d); return r.reduce((a, it) => a + itemFrac(d, it), 0) / r.length; };
-  function overall() { let s = 0; for (let d = 1; d <= 30; d++) s += dayFrac(d); return s / 30; }
+  function dayStats(d) {
+    let tot = 0, done = 0;
+    required(d).forEach(it => { const w = itemWords(d, it); tot += w; done += w * itemFrac(d, it); });
+    return { tot, done };
+  }
+  const dayFrac = d => { const s = dayStats(d); return s.tot ? s.done / s.tot : 0; };
+  function overall() { let tot = 0, done = 0; for (let d = 1; d <= 30; d++) { const s = dayStats(d); tot += s.tot; done += s.done; } return tot ? done / tot : 0; }
   const pct = f => Math.round(f * 100);
+  const fnum = n => fa(Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '٬'));
+
+  const snap = k => ({ v: S.v[k], c: S.c[k], f: S.f[k] });
+  function restore(k, s) { ['v', 'c', 'f'].forEach(n => { if (s[n] === undefined) delete S[n][k]; else S[n][k] = s[n]; }); save(); render(); }
+  /* تیک: غیرمخرب است. شمارش‌های قبلی نگه داشته می‌شوند و با برداشتن تیک برمی‌گردند */
+  function toggleDone(d, it) {
+    const k = key(d, it.id), b = snap(k);
+    const hadCount = !!(S.v[k] || S.c[k]);
+    let msg;
+    if (S.f[k]) {
+      delete S.f[k];
+      if (itemFrac(d, it) >= 1) { delete S.v[k]; delete S.c[k]; msg = 'علامت و شمارش این عمل پاک شد'; }
+      else msg = 'تیک برداشته شد' + (hadCount ? '؛ شمارش‌ها حفظ شد' : '');
+    } else if (itemFrac(d, it) >= 1) {
+      delete S.v[k]; delete S.c[k]; msg = 'علامت و شمارش این عمل پاک شد';
+    } else {
+      S.f[k] = 1; msg = 'انجام‌شده ثبت شد' + (hadCount ? '؛ شمارش‌ها حفظ شد' : '');
+    }
+    save(); render();
+    toastUndo(msg, () => restore(k, b));
+  }
 
   function subText(it, d) {
     const inf = info(d);
     if (it.kind === 'count') {
+      if (it.sub) return it.sub;
       const tg = target(it, d), ses = sessions(it);
-      return ses > 1 ? `${fa(ses)} نوبت (${it.sessionNames.join(' و ')}) × ${fa(tg)} مرتبه` : `${fa(tg)} مرتبه`;
+      if (ses > 1) return `${fa(ses)} نوبت${it.sessionNames ? ' (' + it.sessionNames.join(' و ') + ')' : ''} × ${fa(tg)} مرتبه`;
+      return `${fa(tg)} مرتبه`;
     }
     if (it.id === 'roze') return (inf.thu || inf.fri || inf.sat) ? '★ پنجشنبه، جمعه و شنبهٔ متصل = ۹۰۰ سال عبادت' : 'اختیاری، در صورت میسر بودن';
     if (it.id === 'sadaqa') return 'اختیاری · ثواب بسیار';
@@ -178,10 +226,12 @@
   }
   function partialText(it, d) {
     if (it.kind !== 'count') return '';
-    const ses = sessions(it), v = val(d, it.id), c = cur(d, it.id), tg = target(it, d);
+    const k = key(d, it.id), ses = sessions(it), v = val(d, it.id), c = cur(d, it.id), tg = target(it, d), nm = it.sessionNames;
+    if (S.f[k]) return (v || c) ? 'تیک‌زده · شمارش‌ها حفظ شده' : '';
     if (v >= ses) return '';
-    if (c > 0) return `${ses > 1 ? 'نوبت ' + it.sessionNames[v] + ': ' : ''}${fa(c)} از ${fa(tg)}`;
-    if (v > 0) return `نوبت ${it.sessionNames[0]} انجام شد`;
+    if (tg === 1 && ses > 1) return v > 0 ? `${fa(v)} از ${fa(ses)} بار خوانده شد` : '';
+    if (c > 0) return `${ses > 1 ? (nm ? 'نوبت ' + nm[v] : 'نوبت ' + fa(v + 1)) + ': ' : ''}${fa(c)} از ${fa(tg)}`;
+    if (v > 0) return nm ? `نوبت ${nm[0]} انجام شد` : `${fa(v)} از ${fa(ses)} نوبت انجام شد`;
     return '';
   }
 
@@ -191,7 +241,7 @@
     let inner = '';
     if (done) inner = '<span class="tick">✓</span>';
     else if (f > 0) inner = `<span class="rv">${fa(p)}٪</span>`;
-    else if (it.kind === 'count') inner = `<span class="rv mute">${fa(target(it, d))}</span>`;
+    else if (it.kind === 'count') { const tg = target(it, d), ses = sessions(it); inner = `<span class="rv mute">${ses > 1 && tg === 1 ? fa(ses) + '×' : fa(tg)}</span>`; }
     return `<span class="ring ${cls || ''}${done ? ' full' : ''}" style="--p:${p}">${inner}</span>`;
   }
 
@@ -217,12 +267,14 @@
 
   function itemRow(it, d) {
     const done = itemFrac(d, it) >= 1;
+    const cnt = it.kind === 'count';
     const star = (it.id === 'roze' && (info(d).thu || info(d).fri || info(d).sat)) ? ' <span class="star">★</span>' : '';
     const part = partialText(it, d);
+    // راست: دکمهٔ شمارش (یا متن)، وسط: عنوان، چپ: تیک انجام کل کار
     return `<div class="item${done ? ' done' : ''}" data-id="${it.id}">
-      <button class="ringbtn" data-act="tog" aria-label="${done ? 'برداشتن علامت' : 'ثبت انجام'}: ${esc(it.title)}">${ringHtml(it, d, 'lg')}</button>
+      <button class="ringbtn" data-act="${cnt ? 'cnt' : 'txt'}" aria-label="${cnt ? 'شمارش' : 'متن'}: ${esc(it.title)}">${ringHtml(it, d, 'lg')}<small>${cnt ? 'شمارش' : 'متن'}</small></button>
       <button class="main" data-act="txt"><span class="t">${esc(it.title)}${star}</span><span class="s">${esc(subText(it, d))}</span>${part ? `<span class="p">${esc(part)}</span>` : ''}</button>
-      ${it.kind === 'count' && !done ? '<button class="pill" data-act="cnt">شمارش</button>' : ''}
+      <button class="chk${done ? ' on' : ''}" data-act="tog" role="checkbox" aria-checked="${done}" aria-label="تیک انجام کل کار: ${esc(it.title)}"><span>✓</span></button>
     </div>`;
   }
 
@@ -254,6 +306,7 @@
     const ev = EVENTS[d] ? `<div class="event">◆ ${esc(EVENTS[d])}</div>` : '';
     const goT = (t >= 1 && t <= 30 && d !== t) ? `<button class="pill gold" data-day="${t}">برو به امروز</button>` : '';
     const badge = d === t ? '<span class="badge">امروز</span>' : (inf.fri ? '<span class="badge gold">جمعه</span>' : '');
+    const st = dayStats(d);
     const status = p >= 100 ? 'همهٔ اعمال امروز انجام شد. قبول باشد 🤲' : `${fa(nDone)} کامل${nPart ? ` · ${fa(nPart)} در حال انجام` : ''} · ${fa(req.length - nDone - nPart)} مانده`;
 
     view.innerHTML = `
@@ -272,6 +325,7 @@
             <div class="dmeta">${jtext(inf.date, true)}</div>
             ${ev}
             <div class="hstat">${status}</div>
+            <div class="hstat wd">حجم انجام‌شده: ${fnum(st.done)} از ${fnum(st.tot)} کلمه</div>
           </div>
         </div>
         ${goT ? `<div class="hero-foot">${goT}</div>` : ''}
@@ -279,7 +333,7 @@
       ${lists}
       <button class="linkcard" data-act="daily"><b>اعمال هر روز، صبح و شام</b><span>حمد، آیةالکرسی، کافرون، توحید، فلق و ناس، تسبیحات و استغفار ←</span></button>
       <p class="hadith">${esc(HADITH.text)}<small>${esc(HADITH.src)}</small></p>
-      <p class="fine">روزه و صدقه اختیاری‌اند و در درصد پیشرفت حساب نمی‌شوند.</p>`;
+      <p class="fine">درصد پیشرفت بر پایهٔ حجم کار است: تعداد کلمات هر عمل × تعداد تکرارش. روزه و صدقه اختیاری‌اند و حساب نمی‌شوند.</p>`;
     const on = $('#strip .on');
     if (on) { const y = window.scrollY; on.scrollIntoView({ inline: 'center', block: 'nearest' }); window.scrollTo(0, y); }
   }
@@ -420,7 +474,7 @@
       <button class="btn ghost" data-act="done">${done ? 'برداشتن علامت' : 'ثبت انجام'}</button></div>`,
     act => {
       if (act === 'cnt') openCounter(it, d);
-      if (act === 'done') { setVal(d, it.id, done ? 0 : sessions(it)); closeSheet(); }
+      if (act === 'done') { toggleDone(d, it); closeSheet(); }
     });
   }
   function openDaily() { openSheet(`<h2>${esc(DAILY.title)}</h2>${dailyBlock()}`); }
@@ -436,25 +490,26 @@
           <div class="tools center"><button class="btn ghost" data-act="again">از نو</button><button class="btn" data-act="close">بستن</button></div>`;
         return;
       }
-      const sname = ses > 1 ? `نوبت ${it.sessionNames[v]} (${fa(v + 1)} از ${fa(ses)})` : '';
+      const sname = ses > 1 ? (it.sessionNames ? `نوبت ${it.sessionNames[v]} (${fa(v + 1)} از ${fa(ses)})` : `بار ${fa(v + 1)} از ${fa(ses)}`) : '';
+      const flagged = S.f[k] ? '<div class="fa mute">این عمل با تیک کامل ثبت شده است؛ شمارش جدا نگه داشته می‌شود.</div>' : '';
       box.innerHTML = `<h2>${esc(it.title)}</h2>
         <div class="dmeta">روز ${fa(d)}${sname ? ' · ' + esc(sname) : ''}</div>
-        <div class="zekr">${arText}</div>
-        <button class="cnt-big" style="--p:${Math.round(c / tg * 100)}" data-act="tap" aria-label="یک شمارش اضافه کن">${c > 0 ? `<span>${fa(c)}</span>` : '<span class="hintc">لمس کنید</span>'}<small>از ${fa(tg)}</small></button>
-        <div class="tools center"><button class="btn ghost sm" data-act="undo">یکی کمتر</button><button class="btn ghost sm" data-act="zero">صفر</button><button class="btn ghost sm" data-act="finish">همین‌قدر کافی است</button></div>`;
+        ${flagged}<div class="zekr">${arText}</div>
+        <button class="cnt-big" style="--p:${Math.round(c / tg * 100)}" data-act="tap" aria-label="یک شمارش اضافه کن">${c > 0 ? `<span>${fa(c)}</span>` : `<span class="hintc">${tg === 1 ? 'خواندم' : 'لمس کنید'}</span>`}${tg === 1 ? '' : `<small>از ${fa(tg)}</small>`}</button>
+        <div class="tools center"><button class="btn ghost sm" data-act="undo">یکی کمتر</button><button class="btn ghost sm" data-act="zero">صفر</button>${tg === 1 ? '' : '<button class="btn ghost sm" data-act="finish">همین‌قدر کافی است</button>'}</div>`;
     };
     openSheet('<div class="counter cwrap"></div>', act => {
       const tg = target(it, d), ses = sessions(it);
       const c = cur(d, it.id), v = val(d, it.id);
       if (act === 'tap') {
         const n = c + 1;
-        if (n >= tg) { S.v[k] = Math.min(ses, v + 1); delete S.c[k]; if (navigator.vibrate) navigator.vibrate([30, 40, 30]); if (S.v[k] < ses) toast(`نوبت ${it.sessionNames[v]} کامل شد`); }
+        if (n >= tg) { S.v[k] = Math.min(ses, v + 1); delete S.c[k]; if (navigator.vibrate) navigator.vibrate([30, 40, 30]); if (S.v[k] < ses) toast(it.sessionNames ? `نوبت ${it.sessionNames[v]} کامل شد` : `${fa(S.v[k])} از ${fa(ses)} ثبت شد`); }
         else { S.c[k] = n; if (navigator.vibrate) navigator.vibrate(8); }
         save(); draw();
       } else if (act === 'undo') { if (c > 0) { S.c[k] = c - 1; if (S.c[k] === 0) delete S.c[k]; save(); draw(); } }
       else if (act === 'zero') { delete S.c[k]; save(); draw(); }
       else if (act === 'finish') { S.v[k] = Math.min(ses, v + 1); delete S.c[k]; save(); draw(); }
-      else if (act === 'again') { setVal(d, it.id, 0); draw(); }
+      else if (act === 'again') { delete S.v[k]; delete S.c[k]; save(); draw(); }
     });
     draw();
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => { }); } catch (e) { /* ignore */ }
@@ -517,10 +572,12 @@
     if (cell) {
       const d = +cell.dataset.d, id = cell.dataset.id;
       const it = id === 'jomeh' ? JOMEH : ITEMS.find(x => x.id === id);
-      const ses = sessions(it);
-      if (itemFrac(d, it) >= 1) setVal(d, id, 0); else setVal(d, id, Math.min(ses, val(d, id) + 1));
+      const ses = sessions(it), k = key(d, id);
       const st = $('.gridwrap'), top = st ? st.scrollTop : 0, left = st ? st.scrollLeft : 0;
-      render();
+      if (ses > 1 && !S.f[k] && val(d, id) < ses) {
+        const b = snap(k); S.v[k] = val(d, id) + 1; delete S.c[k]; save(); render();
+        if (S.v[k] >= ses) toastUndo('همهٔ نوبت‌ها ثبت شد', () => restore(k, b));
+      } else toggleDone(d, it);
       const st2 = $('.gridwrap'); if (st2) { st2.scrollTop = top; st2.scrollLeft = left; }
       return;
     }
@@ -530,9 +587,8 @@
       const act = e.target.closest('[data-act]'); if (!act) return;
       const it = dayItems(sel).find(x => x.id === itemEl.dataset.id); if (!it) return;
       if (act.dataset.act === 'tog') {
-        if (itemFrac(sel, it) >= 1) setVal(sel, it.id, 0); else setVal(sel, it.id, Math.min(sessions(it), val(sel, it.id) + 1));
         if (navigator.vibrate) navigator.vibrate(8);
-        render();
+        toggleDone(sel, it);
       } else if (act.dataset.act === 'txt') openText(it, sel);
       else if (act.dataset.act === 'cnt') openCounter(it, sel);
       return;
@@ -552,7 +608,7 @@
 
     if (e.target.id === 'exp') return exportData();
     if (e.target.id === 'imp') return $('#impf').click();
-    if (e.target.id === 'reset') { if (confirm('همهٔ علامت‌ها و شمارنده‌های این ماه پاک شود؟')) { S.v = {}; S.c = {}; save(); toast('پاک شد'); render(); } }
+    if (e.target.id === 'reset') { if (confirm('همهٔ علامت‌ها و شمارنده‌های این ماه پاک شود؟')) { S.v = {}; S.c = {}; S.f = {}; save(); toast('پاک شد'); render(); } }
   });
   view.addEventListener('change', e => { if (e.target.id === 'impf' && e.target.files[0]) importData(e.target.files[0]); });
   view.addEventListener('input', e => { if (e.target.id === 'fs') { S.fs = +e.target.value; save(); applyLook(); } });
@@ -576,10 +632,18 @@
   }
 
   let tt;
-  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1900); }
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('act'); t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1900); }
+  function toastUndo(msg, fn) {
+    const t = $('#toast'); t.textContent = '';
+    const sp = document.createElement('span'); sp.textContent = msg;
+    const bt = document.createElement('button'); bt.textContent = 'بازگردانی';
+    bt.addEventListener('click', () => { clearTimeout(tt); t.classList.remove('show', 'act'); fn(); });
+    t.append(sp, bt); t.classList.add('show', 'act');
+    clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show', 'act'), 6500);
+  }
 
   /* برای تست خودکار */
-  window.__rajab = { toJ, fromJ, jMonthLen, itemFrac, dayFrac, overall };
+  window.__rajab = { toJ, fromJ, jMonthLen, itemFrac, dayFrac, overall, dayStats, itemWords, dayItems, toggleDone, snap };
 
   render();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

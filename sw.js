@@ -1,8 +1,8 @@
 /* نسخهٔ کش: با هر انتشار این عدد را بالا ببرید */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'rajab-murageba-' + VERSION;
 const FILES = [
-  './', 'index.html', 'style.css?v=3', 'data.js?v=3', 'app.js?v=3', 'manifest.webmanifest',
+  './', 'index.html', 'style.css?v=4', 'data.js?v=4', 'app.js?v=4', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/Vazirmatn.woff2', 'fonts/AmiriQuran.woff', 'fonts/Amiri-Regular.woff', 'fonts/ScheherazadeNew-Regular.woff'
 ];
